@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Lighthouse Keeper</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101a2b'/%3E%3Cpath d='M13 28l1.5-17h3L19 28z' fill='%23e8e2d4'/%3E%3Crect x='13.5' y='15' width='5' height='3' fill='%23c8323c'/%3E%3Ccircle cx='16' cy='8' r='3' fill='%23ffd86b'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<header class="top">
+  <div class="brand">Lighthouse Keeper</div>
+  <div class="gold"><span id="gold">0</span><small>gold</small></div>
+  <div class="btns">
+    <button id="btn-mute" aria-label="Mute">Sound</button>
+    <button id="btn-pause">Pause</button>
+    <button id="btn-help" aria-label="How to play">?</button>
+  </div>
+</header>
+<div class="stage"><canvas id="sea"></canvas><div class="weather" id="weather"></div><div class="paused hidden" id="paused">Paused</div></div>
+<main id="cards"></main>
+<section class="overlay" id="intro">
+  <div class="panel">
+    <h1>Lighthouse Keeper</h1>
+    <p>A dark coast, a ruined light and ships that need you. Keep the lamp burning, guide ships past the rocks for their tolls, and light the whole coast.</p>
+    <button class="primary" id="start">Light the lamp</button>
+  </div>
+</section>
+<section class="overlay hidden" id="help">
+  <div class="panel">
+    <h2>How to play</h2>
+    <ul>
+      <li>A lit lighthouse guides every ship past its rocks: each pays a <b>toll</b>.</li>
+      <li>The lamp burns <b>oil</b>. When it runs dry the light goes out and ships hit the rocks. Tap <b>Fill</b> (or the tower itself) to buy oil.</li>
+      <li><b>Storms</b> burn oil twice as fast, but ships pay double for safe passage.</li>
+      <li><b>Hire a keeper</b> and that lighthouse refills itself, even while you are away.</li>
+      <li><b>Lens</b> raises tolls. <b>Tank</b> holds more oil. Then build the next lighthouse down the coast.</li>
+      <li>Your coast keeps working while the game is closed (up to 8 hours).</li>
+    </ul>
+    <p class="muted">Keys: Space pauses, M mutes.</p>
+    <button class="primary" id="help-close">Back to the coast</button>
+  </div>
+</section>
+<section class="overlay hidden" id="away">
+  <div class="panel">
+    <h2>While you were away</h2>
+    <p id="away-text"></p>
+    <button class="primary" id="away-close">Collect</button>
+  </div>
+</section>
+<script src="./game.js"></script>
+</body>
+</html>

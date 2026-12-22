@@ -14,10 +14,11 @@
   <div class="btns">
     <button id="btn-mute" aria-label="Mute">Sound</button>
     <button id="btn-pause">Pause</button>
+    <button id="btn-log" aria-label="Achievements">★ <span id="log-count"></span></button>
     <button id="btn-help" aria-label="How to play">?</button>
   </div>
 </header>
-<div class="stage"><canvas id="sea"></canvas><div class="weather" id="weather"></div><div class="paused hidden" id="paused">Paused</div></div>
+<div class="stage"><canvas id="sea"></canvas><div class="weather" id="weather"></div><div class="paused hidden" id="paused">Paused</div><div class="toasts" id="toasts"></div></div>
 <main id="cards"></main>
 <section class="overlay" id="intro">
   <div class="panel">
@@ -35,10 +36,18 @@
       <li><b>Storms</b> burn oil twice as fast, but ships pay double for safe passage.</li>
       <li><b>Hire a keeper</b> and that lighthouse refills itself, even while you are away.</li>
       <li><b>Lens</b> raises tolls. <b>Tank</b> holds more oil. Then build the next lighthouse down the coast.</li>
-      <li>Your coast keeps working while the game is closed (up to 8 hours).</li>
+      <li>Your keepers keep working while the game is closed (up to 8 hours), but they collect only part of the tolls. The <b>Harbour Office</b> raises their share.</li>
+      <li>Achievements (★) each add 3% to every toll, for good. Ten lighthouses wait to be rebuilt.</li>
     </ul>
     <p class="muted">Keys: Space pauses, M mutes.</p>
     <button class="primary" id="help-close">Back to the coast</button>
+  </div>
+</section>
+<section class="overlay hidden" id="log">
+  <div class="panel">
+    <h2>Keeper's log</h2>
+    <ul class="log" id="log-list"></ul>
+    <button class="primary" id="log-close">Back to the coast</button>
   </div>
 </section>
 <section class="overlay hidden" id="away">
@@ -48,6 +57,7 @@
     <button class="primary" id="away-close">Collect</button>
   </div>
 </section>
+<script src="./rules.js"></script>
 <script src="./game.js"></script>
 </body>
 </html>

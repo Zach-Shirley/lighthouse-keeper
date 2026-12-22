@@ -1,44 +1,22 @@
 'use strict';
-/* Lighthouse Keeper: keep the lamps lit, guide ships past the rocks, light the whole coast. */
+/* Lighthouse Keeper: keep the lamps lit, guide ships past the rocks, light the whole coast. The economy lives in rules.js. */
 
+const { SITES, AWAY_SHARE, ACHIEVEMENTS, RENOWN, cap, burn, lit, lensCost, tankCost, keeperCost, officeCost, fillCost: costToFill } = LK;
+const tollOf = (i, h, storm) => LK.tollOf(i, h, storm, S);
+const fillCost = (i) => costToFill(S, i);
+const storming = () => LK.storming(S);
 const KEY = 'lighthouse-keeper.save.v1';
-const MAX_AWAY = 8 * 3600;
-const SITES = [
-  { name: 'Gull Point', toll: 5, every: 7 },
-  { name: 'Saltrock', toll: 12, every: 6.5 },
-  { name: 'Widow Reef', toll: 28, every: 6 },
-  { name: 'Cape Ember', toll: 65, every: 5.5 },
-  { name: 'Northgate Shoals', toll: 150, every: 5 },
-  { name: 'The Long Light', toll: 360, every: 4.5 },
-];
-const BUILD_COST = [0, 120, 600, 3000, 15000, 80000];
-const OIL_PRICE = (i) => 0.12 * (1 + i * 0.6);
-const STORM_EVERY = [110, 170];
-const STORM_LEN = 28;
-
-const cap = (h) => 60 * (1 + 0.6 * h.tank);
-const burn = (storm) => (storm ? 2 : 1);
-const tollOf = (i, h, storm) => Math.round(SITES[i].toll * (1 + 0.5 * h.lens) * (storm ? 2 : 1));
-const lensCost = (i, h) => Math.round(SITES[i].toll * 8 * Math.pow(2.1, h.lens));
-const tankCost = (i, h) => Math.round(SITES[i].toll * 5 * Math.pow(1.9, h.tank));
-const keeperCost = (i) => Math.round(SITES[i].toll * 14);
-
-function fresh() {
-  return { v: 1, gold: 20, houses: [house()], stormAt: 90, stormUntil: 0, time: 0, saved: Date.now(), guided: 0, wrecked: 0, muted: false, started: false };
-}
-function house() {
-  return { fuel: 60, lens: 0, tank: 0, keeper: false, next: 3 };
-}
 
 let S = load();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && s.v === 1 && Array.isArray(s.houses) && s.houses.length) return s;
+    // Saves from v1 load as they are; new fields are filled in.
+    if (s && s.v === 1 && Array.isArray(s.houses) && s.houses.length) return LK.migrate(s);
   } catch (e) {
     /* storage blocked or corrupt: start fresh */
   }
-  return fresh();
+  return LK.fresh(Date.now());
 }
 function save() {
   S.saved = Date.now();
@@ -49,39 +27,9 @@ function save() {
   }
 }
 
-const storming = () => S.time < S.stormUntil;
-
 /* ---------- Offline: what the coast earned while the game was closed ---------- */
 function catchUp() {
-  const away = Math.min(MAX_AWAY, Math.max(0, (Date.now() - S.saved) / 1000));
-  if (!S.started || away < 30) return null;
-  // Storms come and go; average them in (about 1 in 5 seconds is stormy).
-  const stormShare = STORM_LEN / ((STORM_EVERY[0] + STORM_EVERY[1]) / 2 + STORM_LEN);
-  const avgBurn = 1 + stormShare;
-  let earned = 0, ships = 0, lost = 0, oil = 0;
-  S.houses.forEach((h, i) => {
-    const n = away / SITES[i].every;
-    const tollAvg = SITES[i].toll * (1 + 0.5 * h.lens) * (1 + stormShare);
-    let litFor;
-    if (h.keeper) {
-      litFor = away;
-      const used = away * avgBurn;
-      oil += used * OIL_PRICE(i);
-    } else {
-      litFor = Math.min(away, h.fuel / avgBurn);
-      h.fuel = Math.max(0, h.fuel - away * avgBurn);
-    }
-    const lit = Math.floor(n * (litFor / away));
-    ships += lit;
-    lost += Math.floor(n) - lit;
-    earned += lit * tollAvg;
-  });
-  const net = Math.max(0, Math.round(earned - oil));
-  S.gold += net;
-  S.guided += ships;
-  S.wrecked += lost;
-  S.houses.forEach((h) => h.keeper && (h.fuel = cap(h)));
-  return { away, net, ships, lost };
+  return LK.offline(S, (Date.now() - S.saved) / 1000);
 }
 
 /* ---------- Sound (quiet synthesized cues) ---------- */
@@ -131,13 +79,9 @@ const slots = () => Math.min(SITES.length, S.houses.length + (S.houses.length < 
 const shoreY = () => H * 0.8;
 const towerX = (i) => (W * (i + 0.5)) / slots();
 
-function spawnShip(i) {
+function spawnShip(i, id) {
   const x = towerX(i), dir = i % 2 ? -1 : 1;
-  ships.push({ i, t: 0, dur: 6, x0: x - dir * W * 0.35, y0: H * 0.12 + Math.random() * H * 0.1, x1: x + dir * 18, y1: shoreY() - 42, x2: x + dir * W * 0.6, y2: H * 0.3, done: false, wreck: false, dir });
-}
-
-function lit(h) {
-  return h.fuel > 0;
+  ships.push({ id, i, t: 0, dur: 6, x0: x - dir * W * 0.35, y0: H * 0.12 + Math.random() * H * 0.1, x1: x + dir * 18, y1: shoreY() - 42, x2: x + dir * W * 0.6, y2: H * 0.3, done: false, wreck: false, dir });
 }
 
 function shipPos(s) {
@@ -329,79 +273,61 @@ function draw() {
 /* ---------- Simulation ---------- */
 let paused = false;
 function step(dt) {
-  S.time += dt;
-  const storm = storming();
-  if (!storm && S.time >= S.stormAt) {
-    S.stormUntil = S.time + STORM_LEN;
-    S.stormAt = S.stormUntil + STORM_EVERY[0] + Math.random() * (STORM_EVERY[1] - STORM_EVERY[0]);
-    sfx.storm();
-  }
-  S.houses.forEach((h, i) => {
-    if (h.fuel > 0) h.fuel = Math.max(0, h.fuel - burn(storm) * dt);
-    if (h.keeper && h.fuel < cap(h) * 0.3) fill(i, true);
-    h.next -= dt;
-    if (h.next <= 0) {
-      h.next = SITES[i].every * (0.8 + Math.random() * 0.4);
-      spawnShip(i);
+  LK.step(S, dt, Math.random, (kind, x, toll) => {
+    if (kind === 'storm') sfx.storm();
+    else if (kind === 'ship') spawnShip(x.i, x.id);
+    else if (kind === 'achievement') achieved(x);
+    else {
+      // A ship reached the rocks: its picture is wherever it is now (none after a reload).
+      const v = ships.find((k) => k.id === x.id);
+      const at = v || { x1: towerX(x.i), y1: shoreY() - 42 };
+      if (v) v.wreck = kind === 'wreck';
+      floats.push(kind === 'pass' ? { text: '+' + fmt(toll), x: at.x1, y: at.y1 - 20, t: 0, good: true } : { text: 'wrecked', x: at.x1, y: at.y1 - 20, t: 0, good: false });
+      kind === 'pass' ? sfx.toll() : sfx.wreck();
     }
   });
-  for (const s of ships) {
-    s.t += dt;
-    if (!s.done && s.t / s.dur >= 0.55) {
-      s.done = true;
-      const h = S.houses[s.i];
-      if (h && lit(h)) {
-        const t = tollOf(s.i, h, storm);
-        S.gold += t;
-        S.guided++;
-        floats.push({ text: '+' + fmt(t), x: s.x1, y: s.y1 - 20, t: 0, good: true });
-        sfx.toll();
-      } else {
-        s.wreck = true;
-        S.wrecked++;
-        floats.push({ text: 'wrecked', x: s.x1, y: s.y1 - 20, t: 0, good: false });
-        sfx.wreck();
-      }
-    }
-  }
+  for (const v of ships) v.t += dt;
   for (let k = ships.length - 1; k >= 0; k--) if (ships[k].t >= ships[k].dur) ships.splice(k, 1);
   for (let k = floats.length - 1; k >= 0; k--) if ((floats[k].t += dt) > 1.4) floats.splice(k, 1);
 }
 
+/* ---------- Achievements ---------- */
+const toasts = document.getElementById('toasts');
+function achieved(a) {
+  sfx.buy();
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<b>${a.name}</b><span>${a.text} · tolls +${Math.round(RENOWN * 100)}%</span>`;
+  toasts.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+  // One message at a time.
+  while (toasts.children.length > 1) toasts.firstChild.remove();
+  renderLog();
+}
+function renderLog() {
+  document.getElementById('log-count').textContent = `${S.ach.length}/${ACHIEVEMENTS.length}`;
+  document.getElementById('log-list').innerHTML =
+    `<p class="muted">Each one adds ${Math.round(RENOWN * 100)}% to every toll, for good. Now: +${Math.round(RENOWN * 100 * S.ach.length)}%.</p>` +
+    ACHIEVEMENTS.map((a) => `<li class="${S.ach.includes(a.id) ? 'got' : ''}"><b>${S.ach.includes(a.id) ? '★' : '☆'} ${a.name}</b><span>${a.text}</span></li>`).join('');
+}
+
 /* ---------- Actions ---------- */
-function fillCost(i) {
-  const h = S.houses[i];
-  return Math.ceil((cap(h) - h.fuel) * OIL_PRICE(i));
-}
-function fill(i, auto) {
-  const h = S.houses[i];
-  const room = cap(h) - h.fuel;
-  if (room < 0.5) return false;
-  // Buy as much oil as you can afford.
-  const units = Math.min(room, S.gold / OIL_PRICE(i));
-  if (units < 0.5) return false;
-  S.gold -= units * OIL_PRICE(i);
-  h.fuel += units;
-  if (!auto) sfx.buy();
-  return true;
-}
-function buy(cost, fn) {
-  if (S.gold < cost) return;
-  S.gold -= cost;
-  fn();
+function buy(kind, i) {
+  if (!LK.buy(S, kind, i)) return;
   sfx.buy();
   render(true);
   save();
 }
 const act = {
   fill: (i) => {
-    fill(i, false);
+    if (LK.fill(S, i)) sfx.buy();
     render(true);
   },
-  lens: (i) => buy(lensCost(i, S.houses[i]), () => S.houses[i].lens++),
-  tank: (i) => buy(tankCost(i, S.houses[i]), () => S.houses[i].tank++),
-  keeper: (i) => buy(keeperCost(i), () => (S.houses[i].keeper = true)),
-  build: () => buy(BUILD_COST[S.houses.length], () => S.houses.push(house())),
+  lens: (i) => buy('lens', i),
+  tank: (i) => buy('tank', i),
+  keeper: (i) => buy('keeper', i),
+  office: () => buy('office'),
+  build: () => buy('build'),
 };
 
 /* ---------- Cards ---------- */
@@ -409,7 +335,8 @@ const fmt = (n) => {
   n = Math.floor(n);
   if (n < 10000) return String(n);
   if (n < 1e6) return (n / 1e3).toFixed(n < 1e5 ? 1 : 0) + 'k';
-  return (n / 1e6).toFixed(2) + 'M';
+  if (n < 1e9) return (n / 1e6).toFixed(n < 1e8 ? 2 : 1) + 'M';
+  return (n / 1e9).toFixed(2) + 'B';
 };
 const cards = document.getElementById('cards');
 let lastHtml = '';
@@ -428,24 +355,29 @@ function render(force) {
         <div class="meta">Toll <b data-toll="${i}"></b> · a ship every ~${SITES[i].every}s · tank ${Math.round(cap(h))}${h.keeper ? ' · keeper refills' : ''}</div>
         <div class="row">
           <button data-a="fill" data-i="${i}">Fill<small data-fs="${i}"></small></button>
-          <button data-a="lens" data-i="${i}">Lens ${h.lens + 1}<small>${fmt(lensCost(i, h))} · +50% toll</small></button>
+          <button data-a="lens" data-i="${i}">Lens ${h.lens + 1}<small>${fmt(lensCost(i, h))} · +40% toll</small></button>
           <button data-a="tank" data-i="${i}">Tank ${h.tank + 1}<small>${fmt(tankCost(i, h))} · +60% oil</small></button>
           ${h.keeper ? '' : `<button data-a="keeper" data-i="${i}">Hire keeper<small>${fmt(keeperCost(i))} · auto-refill</small></button>`}
         </div></div>`;
       })
       .join('') +
     (S.houses.length < SITES.length
-      ? `<div class="card build"><h3 style="justify-content:center">Rebuild ${SITES[S.houses.length].name}</h3><div class="meta">Tolls of ${fmt(SITES[S.houses.length].toll)} and more ships</div><div class="row"><button class="primary" data-a="build">Build · ${fmt(BUILD_COST[S.houses.length])} gold</button></div></div>`
-      : `<div class="card build"><h3 style="justify-content:center">The whole coast is lit</h3><div class="meta">${fmt(S.guided)} ships guided · ${fmt(S.wrecked)} lost</div></div>`);
+      ? `<div class="card build"><h3 style="justify-content:center">Rebuild ${SITES[S.houses.length].name}</h3><div class="meta">Tolls of ${fmt(SITES[S.houses.length].toll)} and more ships</div><div class="row"><button class="primary" data-a="build">Build · ${fmt(LK.BUILD_COST[S.houses.length])} gold</button></div></div>`
+      : `<div class="card build"><h3 style="justify-content:center">The whole coast is lit</h3><div class="meta">${fmt(S.guided)} ships guided · ${fmt(S.wrecked)} lost</div></div>`) +
+    // The Harbour Office opens once you have a keeper: it decides how much keepers collect while you are away.
+    (S.houses.some((h) => h.keeper)
+      ? `<div class="card office"><h3>Harbour Office<span>level ${S.office}</span></h3><div class="meta">While the game is closed, keepers collect <b>${Math.round(AWAY_SHARE[S.office] * 100)}%</b> of the tolls (for up to 8 hours).</div><div class="row">${
+          S.office < AWAY_SHARE.length - 1 ? `<button data-a="office">Expand the office<small>${fmt(officeCost(S))} · ${Math.round(AWAY_SHARE[S.office + 1] * 100)}% away</small></button>` : '<span class="meta">Fully staffed.</span>'
+        }</div></div>`
+      : '');
   if (force || html !== lastHtml) {
     cards.innerHTML = html;
     lastHtml = html;
   }
   // Which buttons you can afford also changes by the moment.
-  const price = { lens: (i) => lensCost(i, S.houses[i]), tank: (i) => tankCost(i, S.houses[i]), keeper: (i) => keeperCost(i), build: () => BUILD_COST[S.houses.length] };
   cards.querySelectorAll('button[data-a]').forEach((b) => {
     const a = b.dataset.a, i = Number(b.dataset.i);
-    b.disabled = a === 'fill' ? fillCost(i) < 1 || S.gold < 1 : S.gold < price[a](i);
+    b.disabled = a === 'fill' ? fillCost(i) < 1 || S.gold < 1 : S.gold < LK.price[a](S, i);
   });
   S.houses.forEach((h, i) => {
     const fs = cards.querySelector(`[data-fs="${i}"]`);
@@ -481,14 +413,19 @@ function setPaused(p) {
   $('btn-pause').textContent = p ? 'Resume' : 'Pause';
   $('paused').classList.toggle('hidden', !p);
 }
-function setMuted(m) {
+function setMuted(m, keep = true) {
   S.muted = m;
   $('btn-mute').textContent = m ? 'Muted' : 'Sound';
-  save();
+  if (keep) save();
 }
 $('btn-pause').onclick = () => setPaused(!paused);
 $('btn-mute').onclick = () => setMuted(!S.muted);
 $('btn-help').onclick = () => $('help').classList.remove('hidden');
+$('btn-log').onclick = () => {
+  renderLog();
+  $('log').classList.remove('hidden');
+};
+$('log-close').onclick = () => $('log').classList.add('hidden');
 $('help-close').onclick = () => $('help').classList.add('hidden');
 $('away-close').onclick = () => $('away').classList.add('hidden');
 $('start').onclick = () => {
@@ -513,13 +450,16 @@ window.addEventListener('pagehide', save);
 
 function showAway(r) {
   const h = Math.floor(r.away / 3600), m = Math.floor((r.away % 3600) / 60);
-  $('away-text').innerHTML = `You were gone ${h ? h + 'h ' : ''}${m}m. Your coast guided <b>${fmt(r.ships)}</b> ships and earned <b>${fmt(r.net)} gold</b> after oil.${r.lost ? ` ${fmt(r.lost)} ships were lost on dark rocks: hire keepers to keep the lamps lit while you are away.` : ''}`;
+  const capped = r.away >= LK.MAX_AWAY - 1 ? ' (the most your keepers can cover)' : '';
+  $('away-text').innerHTML = `You were gone ${h ? h + 'h ' : ''}${m}m${capped}. Your keepers guided <b>${fmt(r.ships)}</b> ships and collected <b>${fmt(r.net)} gold</b> after oil, at ${Math.round(r.share * 100)}% of the usual tolls. Expand the Harbour Office to raise that.${r.lost ? ` ${fmt(r.lost)} ships were lost on dark rocks: hire keepers to keep every lamp lit while you are away.` : ''}`;
+  for (const id of r.newAch) achieved(ACHIEVEMENTS.find((a) => a.id === id));
   $('away').classList.remove('hidden');
   render(true);
 }
 
 /* ---------- Start ---------- */
-setMuted(S.muted);
+// Not saved here: saving stamps the time, and the time away has not been counted yet.
+setMuted(S.muted, false);
 resize();
 if (S.started) {
   $('intro').classList.add('hidden');
@@ -546,5 +486,6 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 render(true);
+renderLog();
 requestAnimationFrame(frame);
 window.__lk = { get S() { return S; }, step, act };

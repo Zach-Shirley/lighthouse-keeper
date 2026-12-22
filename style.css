@@ -41,3 +41,18 @@ button.primary { background: linear-gradient(#e2a93b, #c47f1d); color: #1c1205; 
   .brand { font-size: 13px; }
   #cards { grid-template-columns: 1fr; padding: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
+.toasts { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: grid; gap: 6px; width: min(340px, calc(100% - 20px)); pointer-events: none; }
+.toast { background: rgba(14, 23, 39, 0.94); border: 1px solid var(--gold); border-radius: 12px; padding: 8px 12px; display: grid; font-size: 13px; animation: toast-in 0.3s; }
+.toast b { color: var(--gold); }
+.toast span { color: var(--muted); font-size: 12px; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+.panel { max-height: calc(100dvh - 32px); overflow-y: auto; }
+ul.log { list-style: none; padding: 0; display: grid; gap: 6px; }
+ul.log li { display: grid; margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; opacity: 0.55; }
+ul.log li.got { opacity: 1; border-color: #6b5a2a; }
+ul.log li.got b { color: var(--gold); }
+ul.log li span { font-size: 12px; color: var(--muted); }
+.card.office { border-color: #3a4f72; }
+.panel::-webkit-scrollbar, body::-webkit-scrollbar { width: 8px; }
+.panel::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { background: #2a3b57; border-radius: 99px; }
+@media (max-width: 640px) { .btns button { padding: 6px 8px; } }

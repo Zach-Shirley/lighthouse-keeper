@@ -39,6 +39,12 @@ button.primary { background: linear-gradient(#e2a93b, #c47f1d); color: #1c1205; 
 .hidden { display: none !important; }
 @media (max-width: 640px) {
   .brand { font-size: 13px; }
+  /* Room for a long gold total beside the buttons. */
+  .top { gap: 8px; }
+  .gold { font-size: 17px; }
+  .gold small { display: none; }
+  .btns { gap: 4px; }
+  .btns button { padding: 6px 7px; }
   #cards { grid-template-columns: 1fr; padding: 10px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 .toasts { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: grid; gap: 6px; width: min(340px, calc(100% - 20px)); pointer-events: none; }

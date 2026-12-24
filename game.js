@@ -29,7 +29,11 @@ function save() {
 
 /* ---------- Offline: what the coast earned while the game was closed ---------- */
 function catchUp() {
-  return LK.offline(S, (Date.now() - S.saved) / 1000);
+  const now = Date.now();
+  const r = LK.offline(S, (now - S.saved) / 1000);
+  // This time is paid for now. A page opened in a background tab counts again when it is first shown.
+  S.saved = now;
+  return r;
 }
 
 /* ---------- Sound (quiet synthesized cues) ---------- */

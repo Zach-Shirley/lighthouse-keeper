@@ -452,6 +452,45 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', save);
 
+/* ---------- Leaving the window ---------- */
+// Clicking into another window (or another tab) pauses a running night. It only ever pauses, so a blur
+// and a hidden tab together leave it paused; press Resume (or Space) to carry on.
+const menuOpen = () => ['intro', 'help', 'log', 'away'].some((id) => !$(id).classList.contains('hidden'));
+let refocusing = false, swallowClick = false;
+function holdNight() {
+  if (!S.started || menuOpen()) return;
+  refocusing = true;
+  if (!paused) setPaused(true);
+}
+window.addEventListener('blur', holdNight);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') holdNight();
+});
+window.addEventListener('focus', () => setTimeout(() => (refocusing = false), 400));
+// The click that brings the window back presses nothing in the game.
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (!refocusing) return;
+    refocusing = false;
+    swallowClick = true;
+    setTimeout(() => (swallowClick = false), 1000);
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  { capture: true },
+);
+window.addEventListener(
+  'click',
+  (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.stopPropagation();
+    e.preventDefault();
+  },
+  { capture: true },
+);
+
 function showAway(r) {
   const h = Math.floor(r.away / 3600), m = Math.floor((r.away % 3600) / 60);
   const capped = r.away >= LK.MAX_AWAY - 1 ? ' (the most your keepers can cover)' : '';

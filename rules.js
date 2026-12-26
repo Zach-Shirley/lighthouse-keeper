@@ -50,6 +50,9 @@
   /** Seconds from a ship appearing to it reaching the rocks. */
   const SAIL = 3.3;
 
+  /** Free oil for the first lamp when every lamp is dark and there is no gold: enough for a ship or two, even in a storm. */
+  const RELIEF_OIL = 20;
+
   const oilPrice = (i) => 0.12 * (1 + i * 0.6);
   const cap = (h) => 60 * (1 + 0.6 * h.tank);
   const burn = (storm) => (storm ? 2 : 1);
@@ -117,7 +120,7 @@
 
   /**
    * Advance the coast. `ev` gets 'storm', ('ship', ship) when one appears, and
-   * ('pass' | 'wreck', ship, toll) when it reaches the rocks.
+   * ('pass' | 'wreck', ship, toll) when it reaches the rocks, and 'relief' when the harbour gives free oil.
    */
   function step(S, dt, rnd, ev) {
     S.time += dt;
@@ -162,6 +165,11 @@
         S.wrecked++;
         ev && ev('wreck', s, 0);
       }
+    }
+    // Every lamp dark and less than the 1 gold Fill needs: no toll could ever come in again.
+    if (S.gold < 1 && !S.houses.some(lit)) {
+      S.houses[0].fuel = RELIEF_OIL;
+      ev && ev('relief');
     }
     checkAchievements(S, ev);
   }
@@ -212,7 +220,7 @@
     return { away, net, ships, lost, share: AWAY_SHARE[S.office], newAch: S.ach.slice(before) };
   }
 
-  const api = { SITES, BUILD_COST, AWAY_SHARE, ACHIEVEMENTS, RENOWN, renown, officeCost, MAX_AWAY, STORM_LEN, SAIL, oilPrice, cap, burn, tollOf, lensCost, tankCost, keeperCost, lit, storming, house, fresh, migrate, fillCost, fill, price, buy, step, offline };
+  const api = { SITES, BUILD_COST, AWAY_SHARE, ACHIEVEMENTS, RENOWN, renown, officeCost, MAX_AWAY, STORM_LEN, SAIL, RELIEF_OIL, oilPrice, cap, burn, tollOf, lensCost, tankCost, keeperCost, lit, storming, house, fresh, migrate, fillCost, fill, price, buy, step, offline };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LK = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -276,11 +276,14 @@ function draw() {
 
 /* ---------- Simulation ---------- */
 let paused = false;
+// True only when the player pressed Pause, not when leaving the window paused the night.
+let pausedByPlayer = false;
 function step(dt) {
   LK.step(S, dt, Math.random, (kind, x, toll) => {
     if (kind === 'storm') sfx.storm();
     else if (kind === 'ship') spawnShip(x.i, x.id);
     else if (kind === 'achievement') achieved(x);
+    else if (kind === 'relief') toast('Out of oil and gold', `The harbour gave ${SITES[0].name} a little free oil.`);
     else {
       // A ship reached the rocks: its picture is wherever it is now (none after a reload).
       const v = ships.find((k) => k.id === x.id);
@@ -297,15 +300,18 @@ function step(dt) {
 
 /* ---------- Achievements ---------- */
 const toasts = document.getElementById('toasts');
-function achieved(a) {
-  sfx.buy();
+function toast(title, text) {
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = `<b>${a.name}</b><span>${a.text} · tolls +${Math.round(RENOWN * 100)}%</span>`;
+  el.innerHTML = `<b>${title}</b><span>${text}</span>`;
   toasts.appendChild(el);
   setTimeout(() => el.remove(), 4000);
   // One message at a time.
   while (toasts.children.length > 1) toasts.firstChild.remove();
+}
+function achieved(a) {
+  sfx.buy();
+  toast(a.name, `${a.text} · tolls +${Math.round(RENOWN * 100)}%`);
   renderLog();
 }
 function renderLog() {
@@ -412,8 +418,9 @@ cv.addEventListener('pointerdown', (e) => {
 
 /* ---------- Controls ---------- */
 const $ = (id) => document.getElementById(id);
-function setPaused(p) {
+function setPaused(p, byPlayer = true) {
   paused = p;
+  pausedByPlayer = p && byPlayer;
   $('btn-pause').textContent = p ? 'Resume' : 'Pause';
   $('paused').classList.toggle('hidden', !p);
 }
@@ -445,12 +452,15 @@ window.addEventListener('keydown', (e) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') save();
-  else {
+  else if (!pausedByPlayer) {
     const r = catchUp();
     if (r) showAway(r);
   }
 });
-window.addEventListener('pagehide', save);
+// A hidden page was saved when it was hidden; saving again would lose the time since then.
+window.addEventListener('pagehide', () => {
+  if (document.visibilityState !== 'hidden') save();
+});
 
 /* ---------- Leaving the window ---------- */
 // Clicking into another window (or another tab) pauses a running night. It only ever pauses, so a blur
@@ -460,7 +470,7 @@ let refocusing = false, swallowClick = false;
 function holdNight() {
   if (!S.started || menuOpen()) return;
   refocusing = true;
-  if (!paused) setPaused(true);
+  if (!paused) setPaused(true, false);
 }
 window.addEventListener('blur', holdNight);
 document.addEventListener('visibilitychange', () => {
@@ -513,7 +523,7 @@ let last = performance.now(), saveT = 0, uiT = 0;
 function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000);
   last = t;
-  if (!paused && S.started && $('away').classList.contains('hidden')) {
+  if (!paused && S.started && !menuOpen()) {
     step(dt);
     saveT += dt;
     if (saveT > 5) {
